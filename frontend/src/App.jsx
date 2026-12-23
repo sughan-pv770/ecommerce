@@ -9,6 +9,7 @@ import Category from './pages/Category';
 import Login from './pages/Login';
 import AddProduct from './pages/AddProduct';
 import ProductDetail from './pages/ProductDetail';
+import TrackOrder from './pages/TrackOrder';
 import './App.css';
 
 function App() {
@@ -54,6 +55,8 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/add-product" element={<AddProduct />} />
             <Route path="/product/:id" element={<ProductDetail onAddToCart={handleAddToCart} />} />
+            <Route path="/track-order" element={<TrackOrder />} />
+            <Route path="/track-order/:orderId" element={<TrackOrder />} />
           </Routes>
         </div>
         <Footer />

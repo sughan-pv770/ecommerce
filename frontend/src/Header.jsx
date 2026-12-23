@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import './Header.css';
-import { FiMail, FiPhone, FiSearch, FiUser, FiHeart, FiShoppingBag, FiPlusSquare } from 'react-icons/fi';
+import { FiMail, FiPhone, FiSearch, FiUser, FiHeart, FiShoppingBag, FiPlusSquare, FiTruck } from 'react-icons/fi';
 import { CATEGORIES } from './data/categories';
 
 const Header = ({ cartCount = 0, onOpenCart }) => {
@@ -52,6 +52,7 @@ const Header = ({ cartCount = 0, onOpenCart }) => {
 
         <div className="header-icons">
           <FiPlusSquare onClick={() => navigate('/add-product')} title="Add Product" />
+          <FiTruck onClick={() => navigate('/track-order')} title="Track Order" />
           <FiSearch onClick={() => navigate('/shop')} title="Search" />
           <FiUser onClick={() => navigate('/login')} title="Login" />
           <FiHeart onClick={() => navigate('/shop')} title="Wishlist" />

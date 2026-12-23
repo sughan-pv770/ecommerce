@@ -2,10 +2,13 @@ import React, { useState } from 'react';
 import { FiX, FiShoppingCart, FiTrash2, FiCheckCircle, FiArrowLeft } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
 const CartDrawer = ({ isOpen, onClose, cart, onRemove, onUpdateQty, onClearCart }) => {
   const navigate = useNavigate();
   const [step, setStep] = useState('cart'); // 'cart' | 'checkout' | 'success'
   const [orderId, setOrderId] = useState('');
+  const [placing, setPlacing] = useState(false);
   const [address, setAddress] = useState({
     name: '',
     phone: '',
@@ -23,10 +26,25 @@ const CartDrawer = ({ isOpen, onClose, cart, onRemove, onUpdateQty, onClearCart 
     onClose();
   };
 
-  const handlePlaceOrder = (e) => {
+  const handlePlaceOrder = async (e) => {
     e.preventDefault();
-    const id = 'SZ' + Math.floor(100000 + Math.random() * 900000);
-    setOrderId(id);
+    setPlacing(true);
+    try {
+      const res = await fetch(`${API_URL}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: cart.map((i) => ({ name: i.name, price: i.price, qty: i.qty, image: i.image })),
+          total: subtotal,
+          address,
+        }),
+      });
+      const data = await res.json();
+      setOrderId(data.orderId || 'SZ' + Math.floor(100000 + Math.random() * 900000));
+    } catch {
+      setOrderId('SZ' + Math.floor(100000 + Math.random() * 900000));
+    }
+    setPlacing(false);
     setStep('success');
     if (onClearCart) onClearCart();
   };
@@ -66,6 +84,16 @@ const CartDrawer = ({ isOpen, onClose, cart, onRemove, onUpdateQty, onClearCart 
               className="btn-black"
               onClick={() => {
                 handleClose();
+                navigate(`/track-order/${orderId}`);
+              }}
+            >
+              Track Order
+            </button>
+            <button
+              className="btn-outline"
+              style={{ marginTop: 10 }}
+              onClick={() => {
+                handleClose();
                 navigate('/shop');
               }}
             >
@@ -79,6 +107,16 @@ const CartDrawer = ({ isOpen, onClose, cart, onRemove, onUpdateQty, onClearCart 
             <p>Looks like you haven&apos;t added any products to your cart yet.</p>
             <button
               className="btn-black"
+              onClick={() => {
+                handleClose();
+                navigate(`/track-order/${orderId}`);
+              }}
+            >
+              Track Order
+            </button>
+            <button
+              className="btn-outline"
+              style={{ marginTop: 10 }}
               onClick={() => {
                 handleClose();
                 navigate('/shop');

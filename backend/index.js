@@ -3,6 +3,8 @@ const cors = require('cors');
 
 const mongoose = require('mongoose');
 const dns = require('dns');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 require('dotenv').config();
 
 dns.setServers(['8.8.8.8', '1.1.1.1']);
@@ -10,6 +12,7 @@ dns.setServers(['8.8.8.8', '1.1.1.1']);
 const app = express();
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI;
+const JWT_SECRET = process.env.JWT_SECRET || 'shoppingzone_secret_key';
 
 app.use(cors());
 app.use(express.json());
@@ -28,6 +31,50 @@ const productSchema = new mongoose.Schema(
 );
 
 const Product = mongoose.model('Product', productSchema);
+
+const userSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true },
+    email: { type: String, required: true, unique: true, lowercase: true },
+    mobile: { type: String, required: true },
+    password: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+
+const User = mongoose.model('User', userSchema);
+
+const orderSchema = new mongoose.Schema(
+  {
+    orderId: { type: String, required: true, unique: true },
+    items: [
+      {
+        name: String,
+        price: Number,
+        qty: Number,
+        image: String,
+      },
+    ],
+    total: { type: Number, required: true },
+    address: {
+      name: String,
+      phone: String,
+      street: String,
+      city: String,
+      pincode: String,
+    },
+    status: {
+      type: String,
+      enum: ['Order Placed', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered'],
+      default: 'Order Placed',
+    },
+  },
+  { timestamps: true }
+);
+
+const Order = mongoose.model('Order', orderSchema);
+const memoryUsers = [];
+const memoryOrders = [];
 
 const seedProducts = [
   {
@@ -480,6 +527,142 @@ app.delete('/api/products/:id', async (req, res) => {
     res.json({ message: 'Product deleted' });
   } catch (err) {
     res.status(500).json({ error: 'Failed to delete product' });
+  }
+});
+
+// Auth: Register
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    const { name, email, mobile, password } = req.body;
+    if (!name || !email || !mobile || !password) {
+      return res.status(400).json({ error: 'All fields are required' });
+    }
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    if (mongoose.connection.readyState === 1) {
+      const existing = await User.findOne({ email: email.toLowerCase() });
+      if (existing) {
+        return res.status(400).json({ error: 'Email is already registered' });
+      }
+      const user = await User.create({
+        name,
+        email: email.toLowerCase(),
+        mobile,
+        password: hashedPassword,
+      });
+      const token = jwt.sign({ id: user._id, email: user.email }, JWT_SECRET, {
+        expiresIn: '7d',
+      });
+      return res.status(201).json({
+        token,
+        user: { id: user._id, name: user.name, email: user.email, mobile: user.mobile },
+      });
+    }
+
+    if (memoryUsers.find((u) => u.email === email.toLowerCase())) {
+      return res.status(400).json({ error: 'Email is already registered' });
+    }
+    const user = {
+      id: String(Date.now()),
+      name,
+      email: email.toLowerCase(),
+      mobile,
+      password: hashedPassword,
+    };
+    memoryUsers.push(user);
+    const token = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET, {
+      expiresIn: '7d',
+    });
+    res.status(201).json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile },
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Registration failed' });
+  }
+});
+
+// Auth: Login
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
+
+    if (mongoose.connection.readyState === 1) {
+      const user = await User.findOne({ email: email.toLowerCase() });
+      if (!user) return res.status(401).json({ error: 'Invalid email or password' });
+      const match = await bcrypt.compare(password, user.password);
+      if (!match) return res.status(401).json({ error: 'Invalid email or password' });
+      const token = jwt.sign({ id: user._id, email: user.email }, JWT_SECRET, {
+        expiresIn: '7d',
+      });
+      return res.json({
+        token,
+        user: { id: user._id, name: user.name, email: user.email, mobile: user.mobile },
+      });
+    }
+
+    const user = memoryUsers.find((u) => u.email === email.toLowerCase());
+    if (!user) return res.status(401).json({ error: 'Invalid email or password' });
+    const match = await bcrypt.compare(password, user.password);
+    if (!match) return res.status(401).json({ error: 'Invalid email or password' });
+    const token = jwt.sign({ id: user.id, email: user.email }, JWT_SECRET, {
+      expiresIn: '7d',
+    });
+    res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email, mobile: user.mobile },
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Login failed' });
+  }
+});
+
+// Orders: Place Order
+app.post('/api/orders', async (req, res) => {
+  try {
+    const { items, total, address } = req.body;
+    if (!items || !items.length || !address?.name) {
+      return res.status(400).json({ error: 'Invalid order details' });
+    }
+    const orderId = 'SZ' + Math.floor(100000 + Math.random() * 900000);
+
+    if (mongoose.connection.readyState === 1) {
+      const order = await Order.create({ orderId, items, total, address });
+      return res.status(201).json(order);
+    }
+
+    const order = {
+      orderId,
+      items,
+      total,
+      address,
+      status: 'Order Placed',
+      createdAt: new Date().toISOString(),
+    };
+    memoryOrders.push(order);
+    res.status(201).json(order);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to place order' });
+  }
+});
+
+// Orders: Track Order by ID
+app.get('/api/orders/:orderId', async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    if (mongoose.connection.readyState === 1) {
+      const order = await Order.findOne({ orderId: orderId.toUpperCase() });
+      if (!order) return res.status(404).json({ error: 'Order not found' });
+      return res.json(order);
+    }
+    const order = memoryOrders.find((o) => o.orderId === orderId.toUpperCase());
+    if (!order) return res.status(404).json({ error: 'Order not found' });
+    res.json(order);
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to fetch order' });
   }
 });
 
